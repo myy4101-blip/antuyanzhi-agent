@@ -1,7 +1,10 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from perception.fatigue_metric import perclos, blink_rate, fatigue_level, fuse_score, blink_duration
+from perception.fatigue_metric import (
+    perclos, blink_rate, fatigue_level, fuse_score, blink_duration,
+    confidence_and_review, BLINK_RATE_CAP,
+)
 
 
 def test_perclos_empty():
@@ -19,9 +22,39 @@ def test_perclos_custom_threshold():
 
 
 def test_blink_rate():
-    series = [0.30, 0.10, 0.30, 0.10]  # 2 次眨眼
-    rate = blink_rate(series, fps=4)   # 1 秒 => 2 次/分
-    assert abs(rate - 120.0) < 1e-6
+    # 合理帧率 + 合理眨眼数：10 帧, fps=10, 2 次眨眼, 1 秒 → 120 次/分
+    # 但被 BLINK_RATE_CAP=60 钳制
+    series = [0.30, 0.10] * 5
+    rate = blink_rate(series, fps=10)
+    assert rate == BLINK_RATE_CAP  # 被上限钳制
+
+
+def test_blink_rate_normal():
+    # 60 秒窗口, fps=10, 600 帧, 10 次眨眼 → 10 次/分 (合理范围)
+    series = []
+    for i in range(10):
+        series += [0.30] * 55 + [0.10] * 5  # 每次眨眼 5 帧
+    rate = blink_rate(series, fps=10)
+    assert abs(rate - 10.0) < 1.0  # ≈ 10 次/分
+
+
+def test_blink_rate_cap():
+    """验证脏数据被钳制到 BLINK_RATE_CAP。"""
+    rate = blink_rate([0.30, 0.10] * 100, fps=1)
+    assert rate <= BLINK_RATE_CAP
+
+
+def test_confidence_three_tiers():
+    assert confidence_and_review(0.05) == ("high", False)   # 距所有阈值都远
+    assert confidence_and_review(0.22) == ("high", False)   # 距 0.15=0.07, 距 0.30=0.08
+    assert confidence_and_review(0.26)[0] == "medium"       # 距 0.30=0.04 在 0.03~0.05
+    assert confidence_and_review(0.28)[0] == "low"           # 距 0.30=0.02 < 0.03
+    assert confidence_and_review(0.49)[0] == "low"           # 距 0.50=0.01 < 0.03
+
+
+def test_fuse_score_negative_safe():
+    """保护 fuse_score 不返回负值。"""
+    assert fuse_score(0.0, 0.0, 0.0) == 0.0
 
 
 def test_blink_duration():

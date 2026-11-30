@@ -5,6 +5,8 @@
 运行： python demo/app.py  → 打开 http://localhost:8000
 """
 
+from __future__ import annotations
+
 import json
 import uvicorn
 from fastapi import FastAPI
