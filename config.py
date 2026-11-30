@@ -24,8 +24,10 @@ class Settings:
     PHONE_MIN_DURATION: float = 1.5
     SMOKE_MIN_DURATION: float = 1.0
     GAZE_OFF_MIN_DURATION: float = 2.0
+    GAZE_OFF_RATIO_THRESHOLD: float = 0.40
     CLOSED_RATIO_THRESHOLD: float = 0.30
     YAWN_FREQ_THRESHOLD: int = 2
+    TALK_PASSENGER_MIN_DURATION: float = 2.0
 
     # ---------- API 服务 ----------
     API_HOST: str = os.getenv("ANTYANZHI_API_HOST", "0.0.0.0")

@@ -194,6 +194,7 @@ def decide_alert(req: AlertRequest) -> dict:
         result = dict(result)
         if result["action"] == "alarm+fleet_report":
             result["action"] = "voice+vibrate+service_area"
+            result["message"] = "声光+震动预警，并推荐就近服务区"
             result["urgency"] = "medium"
             result["notify_fleet"] = False
         result["message"] = "(待人工复核) " + result["message"]

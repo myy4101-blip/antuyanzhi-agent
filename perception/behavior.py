@@ -17,16 +17,18 @@ from __future__ import annotations
 
 from typing import Iterable
 
+# EAR_THRESHOLD 从 fatigue_metric 引用 → fatigue_metric 又从 config.settings 读 → 三层单一来源
 from perception.fatigue_metric import EAR_THRESHOLD
+import config as _config
 
-# ---------- 行为判定阈值 ----------
-PHONE_MIN_DURATION: float = 1.5         # 打电话最短持续秒数
-SMOKE_MIN_DURATION: float = 1.0         # 抽烟最短持续秒数
-GAZE_OFF_MIN_DURATION: float = 2.0      # 视线偏离最短持续秒数
-TALK_PASSENGER_MIN_DURATION: float = 2.0  # 乘客交谈最短持续秒数
-CLOSED_RATIO_THRESHOLD: float = 0.30    # 长时间闭眼帧占比阈值
-YAWN_FREQ_THRESHOLD: float = 2          # 频繁哈欠次数阈值
-GAZE_OFF_RATIO_THRESHOLD: float = 0.4   # 视线偏离帧占比阈值
+# ---------- 行为判定阈值：全部从 config.settings 读 ----------
+PHONE_MIN_DURATION: float = _config.settings.PHONE_MIN_DURATION
+SMOKE_MIN_DURATION: float = _config.settings.SMOKE_MIN_DURATION
+GAZE_OFF_MIN_DURATION: float = _config.settings.GAZE_OFF_MIN_DURATION
+TALK_PASSENGER_MIN_DURATION: float = _config.settings.TALK_PASSENGER_MIN_DURATION
+CLOSED_RATIO_THRESHOLD: float = _config.settings.CLOSED_RATIO_THRESHOLD
+YAWN_FREQ_THRESHOLD: float = float(_config.settings.YAWN_FREQ_THRESHOLD)
+GAZE_OFF_RATIO_THRESHOLD: float = _config.settings.GAZE_OFF_RATIO_THRESHOLD
 
 
 def detect_behavior(

@@ -14,15 +14,17 @@ Agent 的「疲劳分析 Agent」通过工具服务调用这里的能力。
 
 from typing import Iterable, Tuple
 
-# ---------- 全局阈值（单一来源，behavior.py 也引用这里）----------
-EAR_THRESHOLD: float = 0.25          # 眼睛闭合判定阈值
-PERCLOS_THRESHOLD: float = 0.25     # PERCLOS 同上，为 API 层语义化别名
-BLINK_RATE_CAP: float = 60.0         # 眨眼率物理上限，防脏数据爆炸
+# ---------- 阈值单一来源：全部从 config.settings 读 ----------
+# 比赛现场调参只需改 config.py，或通过 ANTYANZHI_ 环境变量覆盖。
+# 这里保留常量名做语义别名，方便各函数引用；实际值在 import 时确定。
+import config as _config
 
-# 疲劳分级阈值（正常/轻度/中度/重度 分界点）
-LEVEL_THRESHOLDS: Tuple[float, float, float] = (0.15, 0.30, 0.50)
+EAR_THRESHOLD: float = _config.settings.EAR_THRESHOLD         # 眼睛闭合判定阈值
+PERCLOS_THRESHOLD: float = _config.settings.EAR_THRESHOLD     # PERCLOS 同上，为 API 层语义化别名
+BLINK_RATE_CAP: float = _config.settings.BLINK_RATE_CAP        # 眨眼率物理上限，防脏数据爆炸
+LEVEL_THRESHOLDS: Tuple[float, float, float] = _config.settings.LEVEL_THRESHOLDS  # 疲劳分级分界点
 
-# 置信度映射区间
+# 置信度映射区间（不在 config 里，因为是算法内部参数，不是面向比赛调参的阈值）
 CONFIDENCE_HIGH_GAP: float = 0.05
 CONFIDENCE_MEDIUM_GAP: float = 0.03
 
@@ -120,9 +122,12 @@ def confidence_and_review(score: float) -> Tuple[str, bool]:
     - 距所有阈值 > 0.05 → high, needs_review=False
     - 最近阈值 0.03~0.05 → medium, needs_review=False
     - 最近阈值 < 0.03    → low, needs_review=True
+
+    对 nearest 做 round(4) 再比较，规避浮点数精度误差
+    （如 0.27 距 0.30 算出来是 0.02999999999999997）。
     """
     t1, t2, t3 = LEVEL_THRESHOLDS
-    nearest = min(abs(score - t1), abs(score - t2), abs(score - t3))
+    nearest = round(min(abs(score - t1), abs(score - t2), abs(score - t3)), 4)
     if nearest > CONFIDENCE_HIGH_GAP:
         return "high", False
     if nearest >= CONFIDENCE_MEDIUM_GAP:
