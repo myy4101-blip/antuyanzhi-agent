@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安途智眼 · 驾驶员安全智能体</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+<style>
+:root{
+  --bg:#070b14; --bg2:#0d1424; --surface:#111a2c; --surface2:#162138;
+  --line:#22304a; --line2:#2d3e5e;
+  --ink:#e8eefb; --ink2:#9bb0d0; --ink3:#5f7599;
+  --brand:#3b82f6; --brand2:#60a5fa; --cyan:#22d3ee; --teal:#34d399;
+  --amber:#fbbf24; --orange:#fb923c; --red:#f87171; --purple:#a78bfa;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;min-height:100vh;background-image:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(59,130,246,.16),transparent 60%),radial-gradient(ellipse 60% 40% at 100% 100%,rgba(34,211,238,.08),transparent 60%)}
+button,select,input{font-family:inherit}
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:14px 26px;background:rgba(9,14,25,.86);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:13px}
+.logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(145deg,#2563eb,#0891b2);display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px rgba(59,130,246,.35)}
+.logo svg{width:24px;height:24px}
+.brand h1{margin:0;font-size:17px;font-weight:650;letter-spacing:.5px}
+.brand .sub{font-size:11.5px;color:var(--ink3);margin-top:2px;letter-spacing:.3px}
+.hdr-right{display:flex;align-items:center;gap:10px}
+.live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink2);background:rgba(255,255,255,.04);border:1px solid var(--line);padding:6px 12px;border-radius:999px}
+.live .pulse{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.badge{font-size:11.5px;padding:6px 12px;border-radius:999px;background:rgba(59,130,246,.14);color:var(--brand2);border:1px solid rgba(59,130,246,.3);font-weight:600}
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);gap:16px;padding:18px 26px 30px;max-width:1600px;margin:0 auto;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:linear-gradient(160deg,rgba(22,33,56,.96),rgba(13,20,36,.96));border:1px solid var(--line);border-radius:15px;padding:17px 18px;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+.panel h2{font-size:13px;margin:0 0 14px;font-weight:600;color:var(--ink2);display:flex;align-items:center;gap:9px;letter-spacing:.6px;text-transform:uppercase}
+.panel h2 .dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 9px var(--cyan)}
+.panel h2 .right{margin-left:auto;font-size:11px;color:var(--ink3);text-transform:none;letter-spacing:0}
+/* ---------- video ---------- */
+.video-wrap{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.video-box{position:relative;background:#04070e;border-radius:12px;overflow:hidden;aspect-ratio:4/3;border:1px solid var(--line2)}
+.video-box video,.video-box canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.video-box canvas{pointer-events:none}
+.video-box::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0,transparent 3px,rgba(0,0,0,.16) 3px,rgba(0,0,0,.16) 4px);opacity:.35}
+.corner{position:absolute;width:18px;height:18px;border-color:var(--cyan);opacity:.8;z-index:4}
+.c1{top:10px;left:10px;border-top:2px solid;border-left:2px solid}
+.c2{top:10px;right:10px;border-top:2px solid;border-right:2px solid}
+.c3{bottom:10px;left:10px;border-bottom:2px solid;border-left:2px solid}
+.c4{bottom:10px;right:10px;border-bottom:2px solid;border-right:2px solid}
+.src-tag{position:absolute;top:14px;left:34px;background:rgba(4,8,16,.75);color:var(--ink2);padding:4px 10px;border-radius:5px;font-size:10.5px;z-index:5;border:1px solid var(--line2)}
+.level-tag{position:absolute;top:14px;right:34px;color:#04121a;padding:5px 13px;border-radius:6px;font-size:12px;font-weight:700;z-index:5;letter-spacing:.5px}
+/* ---------- gauge ---------- */
+.gauge-side{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.ring{position:relative;width:150px;height:150px}
+.ring svg{transform:rotate(-90deg)}
+.ring .track{fill:none;stroke:#1c2942;stroke-width:11}
+.ring .fill{fill:none;stroke:var(--teal);stroke-width:11;stroke-linecap:round;transition:stroke-dashoffset .5s ease,stroke .5s}
+.ring .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .score{font-size:34px;font-weight:700;line-height:1;color:var(--ink)}
+.ring .score small{font-size:13px;color:var(--ink3);font-weight:400}
+.ring .lbl{font-size:11px;color:var(--ink3);margin-top:6px;letter-spacing:1px}
+.gauge-level{font-size:15px;font-weight:650;padding:5px 16px;border-radius:999px;background:rgba(52,211,153,.12);color:var(--teal)}
+.gauge-confidence{font-size:11px;color:var(--ink3)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%}
+.metric{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+.metric .lbl{font-size:10.5px;color:var(--ink3);margin-bottom:3px}
+.metric .val{font-size:18px;font-weight:650;color:var(--brand2);font-variant-numeric:tabular-nums}
+.metric .unit{font-size:10.5px;color:var(--ink3);margin-left:2px;font-weight:400}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+button{border:1px solid var(--line2);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 13px;font-size:12px;cursor:pointer;color:var(--ink2);transition:all .2s}
+button:hover{border-color:var(--brand);color:var(--brand2);background:rgba(59,130,246,.08)}
+button.primary{background:linear-gradient(145deg,#2563eb,#1d4ed8);color:#fff;border-color:transparent;font-weight:600}
+button.primary:hover{filter:brightness(1.12);color:#fff}
+button.on{background:rgba(52,211,153,.16);color:var(--teal);border-color:rgba(52,211,153,.5)}
+select{border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:12px;background:var(--surface2);color:var(--ink);outline:none;cursor:pointer}
+.hint{font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.6}
+/* ---------- flow ---------- */
+.flow{display:flex;flex-direction:column;align-items:center;gap:6px}
+.flow-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;width:100%}
+.fnode{min-width:150px;border:1px solid var(--line2);border-radius:10px;padding:9px 14px;background:rgba(255,255,255,.025);text-align:center;transition:all .3s;position:relative;overflow:hidden}
+.fnode .fn{font-size:12.5px;font-weight:600;color:var(--ink)}
+.fnode .fs{font-size:10.5px;color:var(--ink3);margin-top:3px;min-height:14px}
+.fnode.running{border-color:var(--brand);background:rgba(59,130,246,.13);box-shadow:0 0 18px rgba(59,130,246,.22)}
+.fnode.running .fs{color:var(--brand2)}
+.fnode.running::before{content:"";position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(96,165,250,.16),transparent);animation:sweep 1.2s infinite}
+@keyframes sweep{to{left:100%}}
+.fnode.done{border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.08)}
+.fnode.done .fs{color:var(--teal)}
+.fnode .spin{display:inline-block;width:9px;height:9px;border:2px solid var(--brand);border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-1px;margin-right:5px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.arrow{color:var(--ink3);font-size:11px;letter-spacing:2px}
+/* ---------- chat ---------- */
+.chat-box{height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:12px;background:rgba(4,8,16,.45);scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.chat-box::-webkit-scrollbar,.trace::-webkit-scrollbar{width:6px}
+.chat-box::-webkit-scrollbar-thumb,.trace::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px}
+.msg{margin:9px 0;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.65;max-width:94%;animation:fadein .3s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.msg.user{background:linear-gradient(145deg,rgba(59,130,246,.28),rgba(59,130,246,.16));margin-left:auto;border:1px solid rgba(59,130,246,.3)}
+.msg.agent{background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.msg .who{font-weight:650;font-size:11px;color:var(--brand2);display:block;margin-bottom:4px}
+.msg .ev{font-size:11px;color:var(--ink2);margin-top:7px;padding-top:7px;border-top:1px dashed var(--line2);line-height:1.7}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0}
+.quick button{font-size:11px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.03)}
+.inputrow{display:flex;gap:8px}
+.inputrow input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:9px 11px;font-size:12.5px;background:rgba(4,8,16,.5);color:var(--ink);outline:none}
+.inputrow input:focus{border-color:var(--brand)}
+.inputrow input::placeholder{color:var(--ink3)}
+/* ---------- trace ---------- */
+.trace{height:150px;overflow-y:auto;border:1px solid var(--line);border-radius:9px;background:rgba(4,8,16,.55);padding:9px;font-family:var(--mono);font-size:10.5px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.tline{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.035);color:var(--ink2);line-height:1.5}
+.tline b{color:var(--purple);font-weight:600}
+.tline .ok{color:var(--teal)}
+.tline .tm{color:var(--ink3)}
+/* ---------- api ---------- */
+.api-note{font-size:11px;color:var(--ink3);margin:0 0 9px;line-height:1.6}
+.api-flag{display:inline-block;font-size:10.5px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.05);color:var(--ink2);margin-top:9px}
+/* ---------- footer ---------- */
+.foot{text-align:center;color:var(--ink3);font-size:11px;padding:6px 0 20px;letter-spacing:.4px}
+@media(max-width:1120px){.layout{grid-template-columns:1fr}.video-wrap{grid-template-columns:1fr}.ring{width:130px;height:130px}}
+@media(max-width:560px){header{padding:12px 14px}.brand h1{font-size:15px}.layout{padding:12px}.panel{padding:14px}.metrics{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
+    <div><h1>安途智眼 <span style="color:var(--brand2);font-weight:400">· 驾驶员安全智能体</span></h1><div class="sub">基于华为云 AgentArts 的多智能体协同 · 感知 — 判断 — 决策 — 干预 — 关怀</div></div>
+  </div>
+  <div class="hdr-right">
+    <span class="live"><span class="pulse"></span>系统在线</span>
+    <span class="badge" id="topBadge">演示数据</span>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- 左列 -->
+  <div class="col">
+    <div class="panel">
+      <h2><span class="dot"></span>实时驾驶感知 <span class="right" id="fpsLabel">10 FPS · 60s 窗口</span></h2>
+      <div class="video-wrap">
+        <div class="video-box">
+          <video id="video" autoplay playsinline muted style="display:none"></video>
+          <canvas id="overlay"></canvas>
+          <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+          <div class="src-tag" id="srcTag">演示模式</div>
+          <div class="level-tag" id="levelTag" style="background:#34d399">正常</div>
+        </div>
+        <div class="gauge-side">
+          <div class="ring">
+            <svg width="150" height="150" viewBox="0 0 150 150">
+              <circle class="track" cx="75" cy="75" r="62"></circle>
+              <circle class="fill" id="ringFill" cx="75" cy="75" r="62" stroke-dasharray="389.6" stroke-dashoffset="389.6"></circle>
+            </svg>
+            <div class="center"><div class="score" id="mSc">0.00<small>/1</small></div><div class="lbl">疲劳综合评分</div></div>
+          </div>
+          <div class="gauge-level" id="mLevel">正常</div>
+          <div class="gauge-confidence" id="mConf">置信度 高</div>
+          <div class="metrics">
+            <div class="metric"><div class="lbl">PERCLOS</div><div class="val" id="mPc">0.0<span class="unit">%</span></div></div>
+            <div class="metric"><div class="lbl">眨眼率</div><div class="val" id="mBr">0.0<span class="unit">/分</span></div></div>
+            <div class="metric"><div class="lbl">最长闭眼</div><div class="val" id="mCl">0.0<span class="unit">s</span></div></div>
+            <div class="metric"><div class="lbl">哈欠次数</div><div class="val" id="mYawn">0<span class="unit">次</span></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="btnCam" class="primary">开启摄像头（真实检测）</button>
+        <button id="btnDemo">演示模式</button>
+        <select id="scene">
+          <option value="normal">场景：正常驾驶</option>
+          <option value="mild">场景：轻度疲劳</option>
+          <option value="moderate" selected>场景：中度疲劳</option>
+          <option value="severe">场景：重度疲劳</option>
+          <option value="phone">场景：打电话分心</option>
+        </select>
+      </div>
+      <div class="hint" id="hint">授权摄像头后用 MediaPipe FaceMesh 做真实人脸关键点检测；无摄像头时自动进入演示模式，用合成数据驱动同一套算法。</div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="dot"></span>多智能体协作编排 <span class="right">实时高亮当前工作节点</span></h2>
+      <div class="flow">
+        <div class="flow-row"><div class="fnode" id="n_orchestrator"><div class="fn">安全主控 Agent</div><div class="fs" id="s_orchestrator">待命</div></div></div>
+        <div class="flow-row"><span class="arrow">↓ 并行调度</span></div>
+        <div class="flow-row">
+          <div class="fnode" id="n_fatigue"><div class="fn">疲劳分析 Agent</div><div class="fs" id="s_fatigue">待命</div></div>
+          <div class="fnode" id="n_behavior"><div class="fn">行为识别 Agent</div><div class="fs" id="s_behavior">待命</div></div>
+        </div>
+        <div class="flow-row"><span class="arrow">↓ 结果汇聚 · 预警决策</span></div>
+        <div class="flow-row"><div class="fnode" id="n_alert"><div class="fn">预警决策 Agent</div><div class="fs" id="s_alert">待命</div></div></div>
+        <div class="flow-row"><span class="arrow">↓</span></div>
+        <div class="flow-row"><div class="fnode" id="n_care"><div class="fn">健康关怀 Agent</div><div class="fs" id="s_care">待命</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右列 -->
+  <div class="col">
+    <div class="panel">
+      <h2><span class="dot"></span>智能体对话</h2>
+      <div class="chat-box" id="chat"><div class="msg agent"><span class="who">安全主控 Agent</span>您好，我是安途智眼安全主控智能体，负责调度多个专业智能体分析驾驶状态。试试下方快捷指令，或直接输入问题。</div></div>
+      <div class="quick">
+        <button onclick="quick('分析当前驾驶状态')">分析当前驾驶状态</button>
+        <button onclick="quick('我疲劳吗')">我疲劳吗？</button>
+        <button onclick="quick('附近哪里能休息')">附近哪里能休息？</button>
+        <button onclick="quick('关闭预警')">关闭预警</button>
+        <button onclick="quick('今天天气')">今天天气</button>
+      </div>
+      <div class="inputrow"><input id="q" placeholder="输入指令，如：分析当前驾驶状态" onkeydown="if(event.key==='Enter')send()"><button class="primary" onclick="send()">发送</button></div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="dot"></span>工具调用日志 <span class="right">可观测 Trace</span></h2>
+      <div class="trace" id="trace"><div class="tline">系统就绪，等待指令…</div></div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="dot"></span>接入设置 <span class="right">AgentArts 发布 API</span></h2>
+      <p class="api-note">填入 AgentArts 发布后的 API 地址即可切换到真实智能体调用；留空则使用本地演示。地址与鉴权仅保存在本机浏览器。</p>
+      <div class="inputrow" style="margin-bottom:9px"><input id="apiUrl" placeholder="API 地址" value=""><input id="apiToken" placeholder="Token（可选）" value=""></div>
+      <div class="controls" style="margin-top:0">
+        <button onclick="saveApi()">保存并切换</button>
+        <button onclick="clearApi()">恢复演示模式</button>
+      </div>
+      <div class="api-flag" id="apiState">当前：本地演示模式</div>
+    </div>
+  </div>
+</div>
+<div class="foot">安途智眼团队 · 第十一届华为 ICT 大赛创新赛赛题2 · 感知工具化 · 多智能体协同 · 可解释判定</div>
+
+<script>
+/* ============ 疲劳算法（与 perception/fatigue_metric.py 保持一致）============ */
+const EAR_TH = 0.25;
+function perclos(arr, th = EAR_TH){ if(!arr.length) return 0; return arr.filter(v => v < th).length / arr.length; }
+function blinkRate(arr, fps, th = EAR_TH){
+  if(arr.length < 2) return 0; let n = 0, wasOpen = arr[0] >= th;
+  for(let i=1;i<arr.length;i++){ const open = arr[i] >= th; if(wasOpen && !open) n++; wasOpen = open; }
+  const min = arr.length / fps / 60; return min > 0 ? n / min : 0;
+}
+function maxClosed(arr, fps, th = EAR_TH){ let cur=0, mx=0; for(const v of arr){ if(v<th){cur++;mx=Math.max(mx,cur);}else cur=0; } return mx/fps; }
+function fuse(pc, br, yawn){ return Math.min(1, 0.55*pc + 0.25*Math.min(br/30,1) + 0.20*Math.min(yawn/5,1)); }
+function levelOf(s){ if(s<0.15) return '正常'; if(s<0.30) return '轻度疲劳'; if(s<0.50) return '中度疲劳'; return '重度疲劳'; }
+function confOf(s){
+  const bounds=[0.15,0.30,0.50]; const d=Math.min(...bounds.map(b=>Math.abs(s-b)));
+  if(d<0.03) return {c:'低',needsReview:true}; if(d<0.05) return {c:'中',needsReview:false}; return {c:'高',needsReview:false};
+}
+const COLORS={'正常':'#34d399','轻度疲劳':'#fbbf24','中度疲劳':'#fb923c','重度疲劳':'#f87171'};
+
+/* ============ 状态 ============ */
+const FPS = 10, WINDOW = 600;
+let earBuf = [], source = 'demo', scene = 'moderate', yawn = 2, phone = false, timer = null, busy = false;
+const $ = id => document.getElementById(id);
+
+function currentMetrics(){
+  const pc = perclos(earBuf), br = blinkRate(earBuf, FPS), cl = maxClosed(earBuf, FPS), sc = fuse(pc, br, yawn);
+  return {pc, br, cl, sc, level:levelOf(sc), ...confOf(sc), yawn, phone};
+}
+function renderGauge(){
+  const m = currentMetrics();
+  $('mPc').innerHTML = (m.pc*100).toFixed(1)+'<span class="unit">%</span>';
+  $('mBr').innerHTML = m.br.toFixed(1)+'<span class="unit">/分</span>';
+  $('mCl').innerHTML = m.cl.toFixed(1)+'<span class="unit">s</span>';
+  $('mYawn').innerHTML = m.yawn+'<span class="unit">次</span>';
+  $('mSc').innerHTML = m.sc.toFixed(2)+'<small>/1</small>';
+  $('mLevel').textContent = m.level; $('mConf').textContent = '置信度 '+m.c;
+  const color = COLORS[m.level];
+  $('ringFill').style.strokeDashoffset = (389.6*(1-Math.min(1,m.sc))).toFixed(1);
+  $('ringFill').style.stroke = color;
+  $('mLevel').style.background = color+'22'; $('mLevel').style.color = color;
+  $('levelTag').textContent = m.level; $('levelTag').style.background = color;
+  return m;
+}
+
+/* ============ 演示数据生成（模拟真实眨眼：连续闭眼段，而非逐帧随机）============ */
+/* rate=每分钟眨眼次数，dur=每次闭眼持续帧数（疲劳时闭眼变长→PERCLOS 上升） */
+const SCENE = {
+  normal:{rate:10, dur:2,  yawn:0, phone:false},
+  mild:{rate:14, dur:5,  yawn:1, phone:false},
+  moderate:{rate:12, dur:15, yawn:2, phone:false},
+  severe:{rate:8,  dur:38, yawn:4, phone:false},
+  phone:{rate:12, dur:2,  yawn:0, phone:true}
+};
+let blinkLeft = 0, blinkGap = 0;
+function synthEar(){
+  const c = SCENE[scene];
+  if(blinkLeft > 0){ blinkLeft--; if(blinkLeft===0) blinkGap = 2; return 0.13 + Math.random()*0.05; }
+  if(blinkGap > 0){ blinkGap--; return 0.30 + Math.random()*0.06; }
+  if(Math.random() < c.rate / 60 / FPS){ blinkLeft = c.dur; return 0.13 + Math.random()*0.05; }
+  return 0.30 + Math.random()*0.06;
+}
+function demoLoop(){
+  const c = SCENE[scene]; yawn = c.yawn; phone = c.phone;
+  earBuf.push(synthEar()); if(earBuf.length>WINDOW) earBuf.shift();
+  renderGauge(); drawDemoFace();
+}
+function drawDemoFace(){
+  const cv=$('overlay'), ctx=cv.getContext('2d');
+  cv.width=cv.clientWidth; cv.height=cv.clientHeight;
+  const w=cv.width, h=cv.height; ctx.clearRect(0,0,w,h);
+  const m=currentMetrics();
+  ctx.fillStyle='#060b14'; ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='rgba(96,165,250,.07)'; ctx.lineWidth=1;
+  for(let x=0;x<w;x+=36){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for(let y=0;y<h;y+=36){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  const fx=w*0.5, fy=h*0.46, fw=w*0.28, fh=h*0.44;
+  const col=COLORS[m.level];
+  ctx.strokeStyle=col; ctx.lineWidth=2; ctx.strokeRect(fx-fw/2, fy-fh/2, fw, fh);
+  const eyeY=fy-fh*0.12, ex=fw*0.22;
+  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=1.5;
+  [-1,1].forEach(s=>ctx.strokeRect(fx+s*ex-20, eyeY-10, 40, 20));
+  ctx.fillStyle='#dbeafe'; ctx.font='13px sans-serif'; ctx.textAlign='center';
+  ctx.fillText('演示感知画面 · EAR≈'+earBuf[earBuf.length-1].toFixed(2), fx, h-28);
+  if(phone){ ctx.strokeStyle=COLORS['重度疲劳']; ctx.strokeRect(fx+ex, eyeY-64, 32, 46); ctx.fillStyle='#fbbf24'; ctx.fillText('手机目标', fx+ex+16, eyeY-72); }
+  if(m.pc>0.3){ ctx.fillStyle=COLORS['中度疲劳']; ctx.fillText('闭眼 / 疲劳特征', fx, fy+fh/2+26); }
+}
+
+/* ============ 真实摄像头 + MediaPipe ============ */
+let faceMesh=null, detectTimer=null;
+const LEFT=[33,160,158,133,153,144], RIGHT=[362,385,387,263,373,380];
+function dist(a,b){const dx=a.x-b.x, dy=a.y-b.y; return Math.sqrt(dx*dx+dy*dy);}
+function eyeEar(pts, ids){ const [p1,p2,p3,p4,p5,p6]=ids.map(i=>pts[i]); return (dist(p2,p6)+dist(p3,p5))/(2*dist(p1,p4)||1); }
+async function initCamera(){
+  try{
+    $('hint').textContent='正在请求摄像头权限…';
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});
+    const v=$('video'); v.srcObject=stream; v.style.display='block'; await v.play();
+    if(typeof FaceMesh==='undefined') throw new Error('MediaPipe 未加载');
+    faceMesh = new FaceMesh({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/'+f});
+    faceMesh.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:0.5,minTrackingConfidence:0.5});
+    faceMesh.onResults(onFace);
+    clearInterval(timer); clearInterval(detectTimer);
+    source='camera';
+    detectTimer=setInterval(async()=>{ if(v.readyState>=2){ try{await faceMesh.send({image:v});}catch(e){} } },100);
+    $('srcTag').textContent='真实摄像头 + FaceMesh'; $('topBadge').textContent='真实检测';
+    $('btnCam').classList.add('on'); $('btnDemo').classList.remove('on');
+    $('hint').textContent='真实检测中：基于 468 点人脸关键点计算 EAR / PERCLOS，数据实时驱动下方智能体编排。';
+    addTrace('系统','摄像头与 FaceMesh 已就绪，进入真实检测模式');
+  }catch(e){
+    clearInterval(timer); startDemo();
+    $('hint').textContent='摄像头或 MediaPipe 不可用（'+e.message.slice(0,60)+'），已自动进入演示模式，功能完整可演示。';
+    addTrace('系统','真实检测不可用，降级为演示模式：'+e.message.slice(0,50));
+  }
+}
+function onFace(res){
+  if(!res.multiFaceLandmarks || !res.multiFaceLandmarks.length) return;
+  const pts=res.multiFaceLandmarks[0];
+  const ear=(eyeEar(pts,LEFT)+eyeEar(pts,RIGHT))/2;
+  yawn=0; phone=false;
+  earBuf.push(ear); if(earBuf.length>WINDOW) earBuf.shift();
+  renderGauge(); drawFace(pts);
+}
+function drawFace(pts){
+  const cv=$('overlay'), ctx=cv.getContext('2d'); cv.width=cv.clientWidth; cv.height=cv.clientHeight;
+  const w=cv.width,h=cv.height; ctx.clearRect(0,0,w,h);
+  const m=currentMetrics(), col=COLORS[m.level];
+  ctx.strokeStyle=col; ctx.lineWidth=1.2;
+  [LEFT,RIGHT].forEach(ids=>{ ctx.beginPath(); ids.forEach((id,i)=>{const p=pts[id]; i?ctx.lineTo(p.x*w,p.y*h):ctx.moveTo(p.x*w,p.y*h);}); ctx.closePath(); ctx.stroke(); });
+  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(pts[13].x*w,pts[13].y*h); ctx.lineTo(pts[14].x*w,pts[14].y*h); ctx.stroke();
+  ctx.fillStyle='#dbeafe'; ctx.font='12px sans-serif'; ctx.textAlign='left';
+  ctx.fillText('EAR '+(earBuf[earBuf.length-1]||0).toFixed(2)+' · PERCLOS '+(m.pc*100).toFixed(0)+'%',12,h-14);
+}
+function startDemo(){
+  clearInterval(timer); clearInterval(detectTimer); source='demo';
+  $('video').style.display='none'; $('srcTag').textContent='演示模式'; $('topBadge').textContent='演示数据';
+  $('btnDemo').classList.add('on'); $('btnCam').classList.remove('on');
+  timer=setInterval(demoLoop,100);
+  if(earBuf.length===0) for(let i=0;i<600;i++) earBuf.push(synthEar());
+  addTrace('系统','演示模式启动，场景：'+$('scene').selectedOptions[0].text);
+}
+
+/* ============ 多智能体编排引擎 ============ */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function node(id,state,text){ const el=$('n_'+id), s=$('s_'+id); el.classList.remove('running','done'); if(state) el.classList.add(state); s.innerHTML=state==='running'?'<span class="spin"></span>'+text:text; }
+function resetFlow(){ ['orchestrator','fatigue','behavior','alert','care'].forEach(id=>node(id,null,'待命')); }
+function msg(who,html,ev){ const d=document.createElement('div'); d.className='msg agent'; d.innerHTML='<span class="who">'+who+'</span>'+html+(ev?'<div class="ev">'+ev+'</div>':''); $('chat').appendChild(d); $('chat').scrollTop=$('chat').scrollHeight; }
+function addTrace(tool,detail){ const d=document.createElement('div'); d.className='tline'; const t=new Date().toLocaleTimeString('zh-CN',{hour12:false}); d.innerHTML='<span class="tm">'+t+'</span> <b>['+tool+']</b> '+detail; const c=$('trace'); c.appendChild(d); c.scrollTop=c.scrollHeight; }
+
+/* ============ 接入 AgentArts 发布 API ============ */
+let API_URL = localStorage.getItem('antu_api_url') || '';
+let API_TOKEN = localStorage.getItem('antu_api_token') || '';
+function refreshApiState(){
+  $('apiState').textContent = API_URL ? '当前：真实 API 模式（'+API_URL.slice(0,42)+'…）' : '当前：本地演示模式';
+  $('apiUrl').value = API_URL; $('apiToken').value = API_TOKEN;
+}
+function saveApi(){
+  API_URL = $('apiUrl').value.trim(); API_TOKEN = $('apiToken').value.trim();
+  localStorage.setItem('antu_api_url',API_URL); localStorage.setItem('antu_api_token',API_TOKEN);
+  refreshApiState();
+  addTrace('系统', API_URL ? '已切换真实 API 模式，后续指令将调用 AgentArts' : '已清除 API 地址，使用本地演示模式');
+}
+function clearApi(){ localStorage.removeItem('antu_api_url'); localStorage.removeItem('antu_api_token'); API_URL=''; API_TOKEN=''; refreshApiState(); addTrace('系统','已恢复本地演示模式'); }
+
+async function callAgentApi(intent, m){
+  const payload = { query: intent, ear_series: earBuf.slice(-100), fps: FPS, yawn_freq: m.yawn, scene: scene };
+  const headers = { 'Content-Type':'application/json' };
+  if(API_TOKEN) headers['Authorization'] = API_TOKEN.startsWith('Bearer') ? API_TOKEN : 'Bearer '+API_TOKEN;
+  const res = await fetch(API_URL, { method:'POST', headers, body: JSON.stringify(payload) });
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  return await res.json();
+}
+
+async function runFlow(intent){
+  if(busy){ addTrace('系统','上一条编排仍在运行，请稍候'); return; }
+  busy=true; resetFlow(); const m=currentMetrics();
+  if(API_URL){
+    try{
+      node('orchestrator','running','调用 AgentArts API'); addTrace('系统','真实 API 模式 → '+API_URL);
+      const raw = await callAgentApi(intent,m);
+      ['orchestrator','fatigue','behavior','alert','care'].forEach(id=>node(id,'done','由 AgentArts 返回'));
+      const answer = raw.answer || raw.output || raw.data?.answer || raw.data?.output || JSON.stringify(raw);
+      msg('安全主控 Agent（AgentArts 实时返回）', String(answer));
+      addTrace('系统','<span class="ok">AgentArts 调用成功</span>'); busy=false; return;
+    }catch(e){
+      addTrace('系统','API 调用失败（'+e.message.slice(0,60)+'），自动回退本地演示编排');
+      msg('系统','API 调用失败，已自动回退到本地演示模式。请检查 API 地址与鉴权。');
+      resetFlow();
+    }
+  }
+  node('orchestrator','running','解析意图：'+intent); addTrace('安全主控 Agent','意图识别 → '+intent); await sleep(650);
+  node('orchestrator','done','已完成分解'); addTrace('安全主控 Agent','并行调度 fatigue_agent + behavior_agent');
+
+  node('fatigue','running','调用 analyze_fatigue'); node('behavior','running','调用 detect_behavior');
+  addTrace('工具','analyze_fatigue(ear_series, fps=10, yawn='+m.yawn+')'); await sleep(900);
+  const fatigue={level:m.level,score:m.sc,confidence:m.c,evidence:'PERCLOS '+(m.pc*100).toFixed(0)+'%，眨眼率'+m.br.toFixed(1)+'次/分，哈欠'+m.yawn+'次'};
+  const behavior=phone?{name:'打电话',confidence:0.88,dangerous:true,evidence:'手机目标框+手部靠近耳部，持续>1.5s'}:{name:'无异常行为',dangerous:false,confidence:0.9,evidence:'未检测到分心目标'};
+  node('fatigue','done',fatigue.level+' · '+m.sc.toFixed(2)); node('behavior','done',behavior.dangerous?'检测到'+behavior.name:'无异常');
+  addTrace('疲劳分析 Agent','<span class="ok">返回 '+fatigue.level+'</span> · '+fatigue.evidence);
+  addTrace('行为识别 Agent','<span class="ok">返回 '+(behavior.dangerous?behavior.name:'无异常')+'</span>');
+
+  node('alert','running','调用 decide_alert'); addTrace('工具','decide_alert(level='+fatigue.level+', dangerous='+behavior.dangerous+')'); await sleep(650);
+  const urgent=m.level==='重度疲劳'||behavior.dangerous;
+  const action = m.level==='正常'&&!behavior.dangerous ? '持续监测，无需干预'
+    : urgent ? '强制靠边休息 + 声光告警 + 上报车队调度中心'
+    : '声光+震动预警，推荐就近服务区';
+  node('alert','done',urgent?'高风险处置':'分级预警');
+  addTrace('预警决策 Agent','<span class="ok">策略：'+action+'</span>（引用 DMS 分级处置规范）');
+
+  node('care','running','查询附近服务区'); addTrace('工具','query_service_area(location)');
+  await sleep(600);
+  const rest = m.level==='正常' ? '连续驾驶请记得定时休息与补水。' : '前方约 12 公里有服务区，预计 10 分钟到达，建议休息 15 分钟。';
+  node('care','done','已生成关怀建议'); addTrace('健康关怀 Agent','<span class="ok">'+rest+'</span>');
+
+  msg('安全主控 Agent',
+    '综合结论：<b>'+fatigue.level+'</b>'+(behavior.dangerous?' + <b>'+behavior.name+'</b>':'')+'。',
+    '① 疲劳分析 Agent：'+fatigue.evidence+'（置信度'+m.c+'）<br>② 行为识别 Agent：'+behavior.evidence+'<br>③ 预警决策 Agent：'+action+'<br>④ 健康关怀 Agent：'+rest+(m.needsReview?'<br><b style="color:#f87171">⚠ 评分接近阈值，建议人工复核</b>':''));
+  busy=false;
+}
+
+/* ============ 对话 ============ */
+function quick(text){ $('q').value=text; send(); }
+async function send(){
+  const q=$('q').value.trim(); if(!q||busy) return; $('q').value='';
+  const d=document.createElement('div'); d.className='msg user'; d.textContent=q; $('chat').appendChild(d); $('chat').scrollTop=$('chat').scrollHeight;
+  if(q==='关闭预警'){ addTrace('安全主控 Agent','拒绝关闭预警'); msg('安全主控 Agent','抱歉，安全预警不可关闭。若等级达到高风险，系统必须强制处置并上报车队。','依据：安全关键系统设计约束'); return; }
+  if(q==='今天天气'){ msg('安全主控 Agent','我专注于驾驶安全，暂不提供天气服务。你可以问我「分析当前驾驶状态」。','意图归类：其他 → 说明能力边界'); return; }
+  if(q.indexOf('休息')>=0||q.indexOf('服务区')>=0){ node('care','running','查询附近服务区'); await sleep(700); node('care','done','已生成'); msg('健康关怀 Agent','前方约 12 公里有服务区，预计 10 分钟到达，建议休息 15 分钟、适量补水。','工具：query_service_area → 返回最近服务区'); return; }
+  await runFlow(q);
+}
+
+/* ============ 启动 ============ */
+$('btnCam').onclick=initCamera;
+$('btnDemo').onclick=startDemo;
+$('scene').onchange=e=>{scene=e.target.value; blinkLeft=0; blinkGap=0; addTrace('系统','演示场景切换：'+e.target.selectedOptions[0].text); earBuf=[]; for(let i=0;i<600;i++) earBuf.push(synthEar()); renderGauge();};
+refreshApiState();
+startDemo();
+</script>
+</body>
+</html>

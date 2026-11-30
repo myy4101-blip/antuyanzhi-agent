@@ -1,0 +1,59 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "安途智眼 · 智能体工具服务",
+    "version": "1.0.0",
+    "description": "供 AgentArts 智能体调用的 Function Calling 工具集。部署 api_server.py 后，用 /openapi.json 获取完整 Schema。"
+  },
+  "base_url": "https://<你的工具服务公网地址>",
+  "tools": [
+    {
+      "name": "analyze_fatigue",
+      "method": "POST",
+      "path": "/analyze_fatigue",
+      "description": "输入逐帧 EAR 序列与帧率，计算疲劳等级、评分与可解释证据。当用户询问驾驶员是否疲劳、状态如何时调用。",
+      "parameters": {
+        "ear_series": {"type": "array", "items": "number", "required": true, "description": "逐帧 EAR 序列"},
+        "fps": {"type": "number", "required": true, "description": "视频帧率，如 25 或 30"},
+        "yawn_freq": {"type": "number", "required": false, "default": 0, "description": "窗口内打哈欠次数"},
+        "window_seconds": {"type": "number", "required": false, "default": 60, "description": "评估窗口秒数"}
+      },
+      "returns": {"level": "string", "score": "number", "confidence": "string", "metrics": "object", "evidence": "string"}
+    },
+    {
+      "name": "detect_behavior",
+      "method": "POST",
+      "path": "/detect_behavior",
+      "description": "识别打电话、长时间闭眼、视线偏离、频繁哈欠等分心行为，输出判定与证据。",
+      "parameters": {
+        "ear_series": {"type": "array", "items": "number", "required": false},
+        "phone_detected": {"type": "boolean", "required": false, "default": false},
+        "phone_duration_sec": {"type": "number", "required": false, "default": 0},
+        "gaze_off_ratio": {"type": "number", "required": false, "default": 0},
+        "yawn_freq": {"type": "number", "required": false, "default": 0}
+      },
+      "returns": {"name": "string", "dangerous": "boolean", "confidence": "number", "evidence": "string", "behaviors": "array"}
+    },
+    {
+      "name": "decide_alert",
+      "method": "POST",
+      "path": "/decide_alert",
+      "description": "根据疲劳等级与是否存在危险行为，返回分级预警处置策略。",
+      "parameters": {
+        "level": {"type": "string", "enum": ["正常", "轻度疲劳", "中度疲劳", "重度疲劳"], "required": true},
+        "dangerous_behavior": {"type": "boolean", "required": false, "default": false}
+      },
+      "returns": {"action": "string", "message": "string", "reason": "string"}
+    },
+    {
+      "name": "query_service_area",
+      "method": "GET",
+      "path": "/query_service_area",
+      "description": "查询附近服务区（当前为示例数据，部署时替换为地图 API）。",
+      "parameters": {
+        "location": {"type": "string", "required": false, "default": "当前位置"}
+      },
+      "returns": {"location": "string", "areas": "array", "note": "string"}
+    }
+  ]
+}
